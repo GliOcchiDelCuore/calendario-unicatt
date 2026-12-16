@@ -16,18 +16,12 @@ PAYLOAD = {
     "codiceCorsoDiLaurea": "0H0B",
     "annoDiCorso": "3",
 }
-
-# Parole chiave o codici da escludere (in MAIUSCOLO)
+# Insegnamenti da escludere
 ESCLUSIONI = [
-    "FIRST AID",
-    "NURSING PRACTICE",
-    "AS000009",  # EMERGING TECHNOLOGIES IN MEDICINE
-    "EMERGING TECHNOLOGIES",
-    "AS000005",  # HUMAN EMBRIOLOGY AND BIOETHICS
-    "EMBRIOLOGY",
-    "EMBRYOLOGY",
+    "FIRST AID AND NURSING PRACTICE PROFESSIONAL TRAINING",
+    "EMERGING TECHNOLOGIES IN MEDICINE [AS000009]",
+    "HUMAN EMBRIOLOGY AND BIOETHICS [AS000005]",
 ]
-
 ROME = ZoneInfo("Europe/Rome")
 UTC = datetime.timezone.utc
 
@@ -69,15 +63,6 @@ def is_suspended(value):
     return str(value).strip().lower() in {
         "1", "true", "s", "si", "sì", "yes", "y"
     }
-
-
-def is_excluded(lesson):
-    """Controlla se una delle parole chiave compare in QUALSIASI campo della lezione."""
-    testo_completo = " ".join(
-        str(v) for v in lesson.values() if v is not None
-    ).upper()
-    testo_norm = " ".join(testo_completo.split())
-    return any(escl.upper() in testo_norm for escl in ESCLUSIONI)
 
 
 def utc_ics(date_str, time_str):
@@ -129,27 +114,18 @@ def main():
     ]
 
     event_count = 0
-    excluded_count = 0
-    materie_incluse = set()
-    materie_escluse = set()
 
     for date_str, lessons in data.items():
         for lesson in lessons:
             if is_suspended(lesson.get("flagSospensione", False)):
                 continue
 
-            materia = lesson.get("descrizioneInsegnamento") or "Lezione"
-
-            if is_excluded(lesson):
-                excluded_count += 1
-                materie_escluse.add(materia)
-                continue
-
-            materie_incluse.add(materia)
-
             start = utc_ics(date_str, lesson["oraInizio"])
             end = utc_ics(date_str, lesson["oraFine"])
 
+            materia = lesson.get("descrizioneInsegnamento") or "Lezione"
+            if materia.strip().upper() in ESCLUSIONI:
+                continue
             aula = lesson.get("descrizioneAula") or ""
             edificio = lesson.get("descrizioneEdificio") or ""
             docente = lesson.get("docente") or ""
@@ -170,7 +146,7 @@ def main():
                 f"Note: {note}" if note else "",
                 f"Motivo: {motivo}" if motivo else "",
             ]
-            description = "\n".join(
+            description = "\\n".join(
                 part for part in description if part
             )
 
@@ -209,16 +185,8 @@ def main():
         file.write("\r\n".join(fold_line(line) for line in ics))
         file.write("\r\n")
 
-    print(f"\nCalendario generato: {event_count} eventi inseriti ({excluded_count} esclusi).")
+    print(f"Calendario generato: {event_count} eventi.")
     print("File: public/lezioni.ics")
-
-    print("\n--- MATERIE ESCLUSE ---")
-    for m in sorted(materie_escluse):
-        print(f"  [X] {m}")
-
-    print("\n--- MATERIE INCLUSE NEL CALENDARIO ---")
-    for m in sorted(materie_incluse):
-        print(f"  [OK] {m}")
 
 
 if __name__ == "__main__":
