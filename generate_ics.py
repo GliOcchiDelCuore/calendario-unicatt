@@ -1,4 +1,3 @@
-
 import datetime
 import hashlib
 import os
@@ -17,12 +16,14 @@ PAYLOAD = {
     "codiceCorsoDiLaurea": "0H0B",
     "annoDiCorso": "3",
 }
-# Insegnamenti da escludere
+
+# Parole chiave o codici degli insegnamenti da escludere (scritti in MAIUSCOLO)
 ESCLUSIONI = [
-    "FIRST AID AND NURSING PRACTICE PROFESSIONAL TRAINING",
-    "EMERGING TECHNOLOGIES IN MEDICINE [AS000009]",
-    "HUMAN EMBRIOLOGY AND BIOETHICS [AS000005]",
+    "FIRST AID AND NURSING PRACTICE",
+    "[AS000009]",  # EMERGING TECHNOLOGIES IN MEDICINE
+    "[AS000005]",  # HUMAN EMBRIOLOGY AND BIOETHICS
 ]
+
 ROME = ZoneInfo("Europe/Rome")
 UTC = datetime.timezone.utc
 
@@ -64,6 +65,12 @@ def is_suspended(value):
     return str(value).strip().lower() in {
         "1", "true", "s", "si", "sì", "yes", "y"
     }
+
+
+def is_excluded(materia):
+    """Verifica se l'insegnamento contiene una delle stringhe escluse."""
+    materia_norm = " ".join(materia.upper().split())
+    return any(escl.upper() in materia_norm for escl in ESCLUSIONI)
 
 
 def utc_ics(date_str, time_str):
@@ -115,18 +122,21 @@ def main():
     ]
 
     event_count = 0
+    excluded_count = 0
 
     for date_str, lessons in data.items():
         for lesson in lessons:
             if is_suspended(lesson.get("flagSospensione", False)):
                 continue
 
+            materia = lesson.get("descrizioneInsegnamento") or "Lezione"
+            if is_excluded(materia):
+                excluded_count += 1
+                continue
+
             start = utc_ics(date_str, lesson["oraInizio"])
             end = utc_ics(date_str, lesson["oraFine"])
 
-            materia = lesson.get("descrizioneInsegnamento") or "Lezione"
-            if materia.strip().upper() in ESCLUSIONI:
-                continue
             aula = lesson.get("descrizioneAula") or ""
             edificio = lesson.get("descrizioneEdificio") or ""
             docente = lesson.get("docente") or ""
@@ -147,7 +157,7 @@ def main():
                 f"Note: {note}" if note else "",
                 f"Motivo: {motivo}" if motivo else "",
             ]
-            description = "\\n".join(
+            description = "\n".join(
                 part for part in description if part
             )
 
@@ -186,7 +196,7 @@ def main():
         file.write("\r\n".join(fold_line(line) for line in ics))
         file.write("\r\n")
 
-    print(f"Calendario generato: {event_count} eventi.")
+    print(f"Calendario generato: {event_count} eventi inseriti ({excluded_count} esclusi).")
     print("File: public/lezioni.ics")
 
 
