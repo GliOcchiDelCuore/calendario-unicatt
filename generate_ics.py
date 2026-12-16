@@ -17,11 +17,15 @@ PAYLOAD = {
     "annoDiCorso": "3",
 }
 
-# Parole chiave o codici degli insegnamenti da escludere (scritti in MAIUSCOLO)
+# Parole chiave o codici da escludere (in MAIUSCOLO)
 ESCLUSIONI = [
-    "FIRST AID AND NURSING PRACTICE",
-    "[AS000009]",  # EMERGING TECHNOLOGIES IN MEDICINE
-    "[AS000005]",  # HUMAN EMBRIOLOGY AND BIOETHICS
+    "FIRST AID",
+    "NURSING PRACTICE",
+    "AS000009",  # EMERGING TECHNOLOGIES IN MEDICINE
+    "EMERGING TECHNOLOGIES",
+    "AS000005",  # HUMAN EMBRIOLOGY AND BIOETHICS
+    "EMBRIOLOGY",
+    "EMBRYOLOGY",
 ]
 
 ROME = ZoneInfo("Europe/Rome")
@@ -67,10 +71,13 @@ def is_suspended(value):
     }
 
 
-def is_excluded(materia):
-    """Verifica se l'insegnamento contiene una delle stringhe escluse."""
-    materia_norm = " ".join(materia.upper().split())
-    return any(escl.upper() in materia_norm for escl in ESCLUSIONI)
+def is_excluded(lesson):
+    """Controlla se una delle parole chiave compare in QUALSIASI campo della lezione."""
+    testo_completo = " ".join(
+        str(v) for v in lesson.values() if v is not None
+    ).upper()
+    testo_norm = " ".join(testo_completo.split())
+    return any(escl.upper() in testo_norm for escl in ESCLUSIONI)
 
 
 def utc_ics(date_str, time_str):
@@ -123,6 +130,8 @@ def main():
 
     event_count = 0
     excluded_count = 0
+    materie_incluse = set()
+    materie_escluse = set()
 
     for date_str, lessons in data.items():
         for lesson in lessons:
@@ -130,9 +139,13 @@ def main():
                 continue
 
             materia = lesson.get("descrizioneInsegnamento") or "Lezione"
-            if is_excluded(materia):
+
+            if is_excluded(lesson):
                 excluded_count += 1
+                materie_escluse.add(materia)
                 continue
+
+            materie_incluse.add(materia)
 
             start = utc_ics(date_str, lesson["oraInizio"])
             end = utc_ics(date_str, lesson["oraFine"])
@@ -196,8 +209,16 @@ def main():
         file.write("\r\n".join(fold_line(line) for line in ics))
         file.write("\r\n")
 
-    print(f"Calendario generato: {event_count} eventi inseriti ({excluded_count} esclusi).")
+    print(f"\nCalendario generato: {event_count} eventi inseriti ({excluded_count} esclusi).")
     print("File: public/lezioni.ics")
+
+    print("\n--- MATERIE ESCLUSE ---")
+    for m in sorted(materie_escluse):
+        print(f"  [X] {m}")
+
+    print("\n--- MATERIE INCLUSE NEL CALENDARIO ---")
+    for m in sorted(materie_incluse):
+        print(f"  [OK] {m}")
 
 
 if __name__ == "__main__":
